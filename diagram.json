@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "author": "Andrea",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-stm32-bluepill", "id": "stm32", "top": 0, "left": 0, "attrs": {} },
+    {
+      "type": "wokwi-led-ring",
+      "id": "ring1",
+      "top": -230,
+      "left": -40,
+      "attrs": { "pixels": "16" }
+    }
+  ],
+  "connections": [
+    [ "stm32:A9", "$serialMonitor:RX", "", [] ],
+    [ "stm32:A10", "$serialMonitor:TX", "", [] ],
+    [ "stm32:A0", "ring1:DIN", "green", [] ],
+    [ "stm32:5V.1", "ring1:VCC", "red", [] ],
+    [ "stm32:GND.2", "ring1:GND", "black", [] ]
+  ],
+  "dependencies": {}
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
