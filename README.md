@@ -98,7 +98,8 @@ En la barra inferior de PlatformIO, o desde la terminal de PlatformIO:
 
 | Acción | Botón | Comando |
 |---|---|---|
-| Compilar | ✓ (Build) | `pio run` |
+| Compilar (tarjeta física) | ✓ (Build) | `pio run` |
+| Compilar (simulación) | ✓ con `env:wokwi` | `pio run -e wokwi` |
 | Subir con ST-Link | → (Upload) | `pio run -t upload` |
 | Monitor serie (115200) | enchufe (Serial Monitor) | `pio device monitor` |
 
@@ -112,9 +113,27 @@ A1T4 iniciando. Efecto: arcoiris
 
 ## Simulación en Wokwi
 
-Con la extensión *Wokwi Simulator* para VS Code: compilar y luego `F1` →
-`Wokwi: Start Simulator`. El circuito está en `diagram.json` y la ruta del firmware en
-`wokwi.toml`.
+> **Nota:** la práctica usa FastLED y así está el firmware para la tarjeta física (entorno
+> `bluepill_f103c8`). En Wokwi el anillo no enciende con FastLED: su driver para STM32F1 mide
+> el tiempo de cada bit escribiendo y leyendo el contador de ciclos DWT del Cortex-M3, y Wokwi
+> solo implementa DWT de forma parcial. Es una limitación del simulador, no del programa.
+>
+> Por eso existe un segundo entorno, `wokwi`, solo para la simulación. Usa el mismo código de
+> tareas, cola y efectos (FastLED sigue calculando los colores) y cambia únicamente la
+> transmisión: copia los colores con `strip.setPixelColor()` y los envía con `strip.show()` de
+> Adafruit NeoPixel, que temporiza con el SysTick en lugar del DWT.
+>
+> Efecto secundario: NeoPixel reprograma el SysTick durante `show()`, y el SysTick es también el
+> reloj de FreeRTOS, así que en la simulación los tiempos del RTOS pueden desviarse un poco. No
+> afecta a la tarjeta física, que usa FastLED.
+
+Pasos, con la extensión *Wokwi Simulator* para VS Code:
+
+1. Compilar el entorno de simulación: `pio run -e wokwi` (o elegir `env:wokwi` en la barra
+   inferior de PlatformIO y pulsar Build).
+2. `F1` → `Wokwi: Start Simulator`.
+
+`wokwi.toml` apunta a `.pio/build/wokwi/firmware.bin` y el circuito está en `diagram.json`.
 
 ## Estructura del proyecto
 
@@ -125,7 +144,7 @@ Proyecto_RTOS_LED/
 ├── include/            Cabeceras propias (vacío)
 ├── lib/                Librerías propias (vacío)
 ├── test/               Pruebas (vacío)
-├── platformio.ini      Tarjeta, framework, librerías y opciones de subida
+├── platformio.ini      Entornos bluepill_f103c8 (FastLED) y wokwi (NeoPixel)
 ├── diagram.json        Circuito para Wokwi
 ├── wokwi.toml          Configuración de Wokwi
 ├── .gitignore
