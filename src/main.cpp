@@ -1,80 +1,128 @@
+/*
+ * A1T4 - Ambientes de programacion usando un RTOS
+ * Teoria y Practica del IoT de Sistemas Embebidos
+ *
+ * Blue Pill (STM32F103C8) + FreeRTOS + FastLED sobre un anillo de 16 LEDs WS2812B.
+ *
+ * Tareas:
+ *   Anim     (prioridad 2): dibuja el efecto activo cada 20 ms.
+ *   Selector (prioridad 1): cada 10 s elige el siguiente efecto y lo manda por una cola.
+ *   Blink    (prioridad 1): parpadea el LED de la tarjeta (PC13) como senal de vida.
+ *
+ * Comunicacion entre tareas: una cola de 1 elemento (effectQueue). El Selector escribe
+ * con xQueueOverwrite y la tarea Anim lee sin bloquearse. Se eligio cola y no una
+ * variable global porque FreeRTOS garantiza que la lectura/escritura es atomica y no
+ * hace falta proteger nada a mano.
+ */
+
 #include <Arduino.h>
+// STM32FreeRTOS va antes que cualquier libreria que use el planificador.
 #include <STM32FreeRTOS.h>
 #include <FastLED.h>
 
-#define LED_STRIP_PIN PA0
-#define NUM_LEDS      16
-#define BRIGHTNESS    150
+#define LED_PIN     PA0
+#define NUM_LEDS    16
+#define BRIGHTNESS  150     // 0-255
+#define MAX_MA      500     // corriente maxima que se le permite pedir a la fuente de la tira
+#define EFFECT_MS   10000   // tiempo que dura cada efecto
+
+enum : uint8_t { RAINBOW, COMET, BREATHE, NUM_EFFECTS };
+const char *const effectNames[] = {"arcoiris", "cometa", "respiracion"};
 
 CRGB leds[NUM_LEDS];
+QueueHandle_t effectQueue;
 
-void taskLedAnim(void *pvParameters) {
-  (void)pvParameters;
+void taskAnim(void *) {
+  uint8_t fx = RAINBOW;
   uint8_t hue = 0;
-  int8_t dir = 1;
+  uint8_t step = 0;
   int8_t pos = 0;
+  int8_t dir = 1;
   TickType_t last = xTaskGetTickCount();
 
   for (;;) {
-    fadeToBlackBy(leds, NUM_LEDS, 50);
-    leds[pos] = CHSV(hue, 255, 255);
+    // Timeout 0: si no llego un efecto nuevo, se sigue con el actual sin esperar.
+    if (xQueueReceive(effectQueue, &fx, 0) == pdTRUE)
+      FastLED.clear();
 
-    // Sección crítica: evita que el SysTick de FreeRTOS interrumpa
-    // la señal de 800 kHz del protocolo WS2812B
-    taskENTER_CRITICAL();
+    switch (fx) {
+      case RAINBOW:
+        fill_rainbow(leds, NUM_LEDS, hue, 256 / NUM_LEDS);
+        hue += 2;
+        break;
+
+      case COMET:
+        fadeToBlackBy(leds, NUM_LEDS, 50);   // la estela se apaga poco a poco
+        leds[pos] = CHSV(hue, 255, 255);
+        pos += dir;
+        if (pos == 0 || pos == NUM_LEDS - 1)
+          dir = -dir;
+        hue += 5;
+        break;
+
+      case BREATHE:
+        // quadwave8 convierte la rampa 0-255 en una curva suave de subida y bajada.
+        fill_solid(leds, NUM_LEDS, CHSV(hue, 255, quadwave8(step)));
+        step += 3;
+        if (step == 0)   // cambia de color al terminar cada respiracion
+          hue += 40;
+        break;
+    }
+
+    // FastLED apaga las interrupciones mientras transmite (~0.5 ms para 16 LEDs) porque el
+    // WS2812B exige tiempos de 0.4/0.8 us. Es menos que un tick de FreeRTOS (1 ms), asi
+    // que la interrupcion del SysTick solo se atiende tarde, no se pierde.
     FastLED.show();
-    taskEXIT_CRITICAL();
 
-    pos += dir;
-    if (pos >= NUM_LEDS - 1) { pos = NUM_LEDS - 1; dir = -1; }
-    else if (pos <= 0)       { pos = 0;            dir = 1;  }
-    hue += 5;
-
-    vTaskDelayUntil(&last, pdMS_TO_TICKS(50));
+    // vTaskDelayUntil mantiene el periodo exacto de 20 ms aunque show() tarde.
+    vTaskDelayUntil(&last, pdMS_TO_TICKS(20));
   }
 }
 
-void taskHeartbeat(void *pvParameters) {
-  (void)pvParameters;
-  TickType_t last = xTaskGetTickCount();
+void taskSelector(void *) {
+  uint8_t fx = RAINBOW;
 
   for (;;) {
-    digitalWrite(PC13, LOW);
-    vTaskDelayUntil(&last, pdMS_TO_TICKS(250));
-    digitalWrite(PC13, HIGH);
-    vTaskDelayUntil(&last, pdMS_TO_TICKS(750));
+    vTaskDelay(pdMS_TO_TICKS(EFFECT_MS));
+    fx = (fx + 1) % NUM_EFFECTS;
+    xQueueOverwrite(effectQueue, &fx);
+    // Solo esta tarea usa Serial, por eso no necesita mutex.
+    Serial.printf("[%lu ms] efecto: %s | heap libre: %u bytes\n",
+                  millis(), effectNames[fx], xPortGetFreeHeapSize());
+  }
+}
 
-    Serial.print("Tick RTOS: ");
-    Serial.print(xTaskGetTickCount());
-    Serial.print(" ms | Stack libre: ");
-    Serial.println(uxTaskGetStackHighWaterMark(NULL));
+// El LED de PC13 en la Blue Pill es activo en bajo: LOW lo enciende.
+void taskBlink(void *) {
+  for (;;) {
+    digitalWrite(LED_BUILTIN, LOW);
+    vTaskDelay(pdMS_TO_TICKS(250));
+    digitalWrite(LED_BUILTIN, HIGH);
+    vTaskDelay(pdMS_TO_TICKS(750));
   }
 }
 
 void setup() {
   Serial.begin(115200);
-  pinMode(PC13, OUTPUT);
+  pinMode(LED_BUILTIN, OUTPUT);
 
-  // Habilita y verifica el contador de ciclos DWT del Cortex-M3 usado por FastLED
-  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
-  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
-  uint32_t c0 = DWT->CYCCNT;
-  delayMicroseconds(100);
-  uint32_t c1 = DWT->CYCCNT;
-  DWT->CYCCNT = 4;
-  uint32_t c2 = DWT->CYCCNT;
-  Serial.printf("DWT: 100us = %lu ciclos (esperado ~7200) | tras escribir 4 = %lu | SystemCoreClock = %lu\n",
-                c1 - c0, c2, SystemCoreClock);
-
-  FastLED.addLeds<WS2812B, LED_STRIP_PIN, GRB>(leds, NUM_LEDS);
+  FastLED.addLeds<WS2812B, LED_PIN, GRB>(leds, NUM_LEDS);
   FastLED.setBrightness(BRIGHTNESS);
+  // Ademas del brillo fijo, FastLED baja el brillo en cada show() si el color pedido
+  // superaria MAX_MA a 5 V (cada LED a blanco pleno consume ~60 mA).
+  FastLED.setMaxPowerInVoltsAndMilliamps(5, MAX_MA);
   FastLED.clear(true);
 
-  xTaskCreate(taskLedAnim,   "LedAnim",   384, NULL, 2, NULL);
-  xTaskCreate(taskHeartbeat, "Heartbeat", 192, NULL, 1, NULL);
+  effectQueue = xQueueCreate(1, sizeof(uint8_t));
 
-  Serial.println("A1T4: iniciando planificador FreeRTOS");
+  // Stack en palabras de 32 bits.
+  xTaskCreate(taskAnim, "Anim", 256, NULL, 2, NULL);
+  xTaskCreate(taskSelector, "Selector", 256, NULL, 1, NULL);
+  xTaskCreate(taskBlink, "Blink", 128, NULL, 1, NULL);
+
+  Serial.printf("A1T4 iniciando. Efecto: %s\n", effectNames[RAINBOW]);
   vTaskStartScheduler();
 }
 
+// No se ejecuta: vTaskStartScheduler() no regresa.
 void loop() {}
