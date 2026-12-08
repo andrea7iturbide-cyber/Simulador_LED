@@ -1,0 +1,76 @@
+@startuml secuencia
+title Diagrama de secuencia - arranque y ejecución concurrente
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam sequenceMessageAlign center
+autoactivate off
+
+participant "setup()" as S
+participant "FastLED" as F
+participant "Kernel\nFreeRTOS" as K
+participant "effectQueue" as Q
+participant "Anim\n(prio 2)" as A
+participant "Selector\n(prio 1)" as Sel
+participant "Blink\n(prio 1)" as B
+
+== Inicialización ==
+activate S
+S -> F : addLeds<WS2812B, PA0, GRB>(leds, 16)
+S -> F : setBrightness(150)
+S -> F : setMaxPowerInVoltsAndMilliamps(5, 500)
+S -> F : clear(true)
+
+S -> K : xQueueCreate(1, sizeof(uint8_t))
+create Q
+K -> Q : <<create>>
+K --> S : effectQueue
+
+S -> K : xTaskCreate(taskAnim, "Anim", 256, NULL, 2)
+create A
+K -> A : <<create>>
+S -> K : xTaskCreate(taskSelector, "Selector", 256, NULL, 1)
+create Sel
+K -> Sel : <<create>>
+S -> K : xTaskCreate(taskBlink, "Blink", 128, NULL, 1)
+create B
+K -> B : <<create>>
+
+S -> K : vTaskStartScheduler()
+deactivate S
+note right of S : no regresa: desde aquí\nel kernel reparte la CPU
+
+== Ejecución concurrente ==
+par Anim
+  loop cada 20 ms
+    activate A
+    A -> Q : xQueueReceive(&fx, 0)
+    Q --> A : pdTRUE / pdFALSE
+    opt llegó un efecto nuevo
+      A -> F : clear()
+    end
+    A -> A : dibujar cuadro según fx
+    A -> F : show()
+    note right of F : interrupciones apagadas\n~0.5 ms (< 1 tick)
+    A -> K : vTaskDelayUntil(&last, 20 ms)
+    deactivate A
+  end
+else Selector
+  loop cada 10 s
+    Sel -> K : vTaskDelay(10000 ms)
+    activate Sel
+    Sel -> Q : xQueueOverwrite(&fx)
+    Sel -> Sel : Serial.printf("efecto: ...")
+    deactivate Sel
+  end
+else Blink
+  loop cada 1 s
+    activate B
+    B -> B : digitalWrite(PC13, LOW)
+    B -> K : vTaskDelay(250 ms)
+    B -> B : digitalWrite(PC13, HIGH)
+    B -> K : vTaskDelay(750 ms)
+    deactivate B
+  end
+end
+@enduml

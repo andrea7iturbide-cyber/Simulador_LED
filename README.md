@@ -134,12 +134,20 @@ extensión *Wokwi Simulator* para VS Code: compilar y luego `F1` → `Wokwi: Sta
 > Pasa igual con FastLED y con Adafruit NeoPixel, así que no depende de la librería de LEDs.
 > El mismo firmware corre en una Blue Pill física.
 
+## Documentación UML
+
+Diagramas de despliegue, componentes, clases, secuencia, estados y actividades en
+[docs/UML.md](docs/UML.md).
+
 ## Estructura del proyecto
 
 ```
 Proyecto_RTOS_LED/
 ├── src/
 │   └── main.cpp        Programa: tareas, cola y efectos
+├── docs/
+│   ├── UML.md          Documentación UML
+│   └── uml/            Diagramas PlantUML (.puml) e imágenes (.svg)
 ├── include/            Cabeceras propias (vacío)
 ├── lib/                Librerías propias (vacío)
 ├── test/               Pruebas (vacío)

@@ -1,0 +1,103 @@
+@startuml clases
+title Diagrama de clases - firmware A1T4
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam classAttributeIconSize 0
+skinparam nodesep 70
+skinparam ranksep 60
+
+class "main.cpp" as main <<utility>> {
+  + leds : CRGB[16]
+  + effectQueue : QueueHandle_t
+  + effectNames : const char*[3]
+  --
+  + setup() : void
+  + loop() : void
+}
+
+class Anim <<active>> <<FreeRTOS task>> {
+  - fx : uint8_t
+  - hue : uint8_t
+  - step : uint8_t
+  - pos : int8_t
+  - dir : int8_t
+  - last : TickType_t
+  --
+  + taskAnim(pv : void*) : void
+}
+
+class Selector <<active>> <<FreeRTOS task>> {
+  - fx : uint8_t
+  --
+  + taskSelector(pv : void*) : void
+}
+
+class Blink <<active>> <<FreeRTOS task>> {
+  --
+  + taskBlink(pv : void*) : void
+}
+
+class EffectQueue <<FreeRTOS queue>> {
+  capacidad = 1
+  elemento : uint8_t
+  --
+  + xQueueOverwrite(item : const void*) : BaseType_t
+  + xQueueReceive(item : void*, espera : TickType_t) : BaseType_t
+}
+
+enum Effect <<enumeration>> {
+  RAINBOW
+  COMET
+  BREATHE
+  NUM_EFFECTS
+}
+
+class CRGB <<FastLED>> {
+  + r : uint8_t
+  + g : uint8_t
+  + b : uint8_t
+}
+
+class CFastLED <<FastLED>> {
+  + addLeds<WS2812B, PA0, GRB>(leds : CRGB*, n : int) : CLEDController&
+  + setBrightness(scale : uint8_t) : void
+  + setMaxPowerInVoltsAndMilliamps(volts : uint8_t, mA : uint32_t) : void
+  + clear(writeData : bool) : void
+  + show() : void
+}
+
+main *-- "16" CRGB : leds
+main *-- "1" EffectQueue : effectQueue
+main ..> Anim : <<create>>
+main ..> Selector : <<create>>
+main ..> Blink : <<create>>
+main ..> CFastLED : <<use>>
+
+Selector --> "1" EffectQueue : escribe >
+Anim --> "1" EffectQueue : lee >
+Anim ..> CFastLED : <<use>>
+Anim ..> CRGB : <<use>>
+Anim ..> Effect : <<use>>
+Selector ..> Effect : <<use>>
+
+CFastLED o-- "0..*" CRGB : controla >
+
+note bottom of Anim
+  prioridad = 2
+  stack = 256 palabras
+  periodo = 20 ms (vTaskDelayUntil)
+end note
+
+note bottom of Selector
+  prioridad = 1
+  stack = 256 palabras
+  periodo = 10 s (vTaskDelay)
+end note
+
+note bottom of Blink
+  prioridad = 1
+  stack = 128 palabras
+  PC13: 250 ms on / 750 ms off
+end note
+@enduml

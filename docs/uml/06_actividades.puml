@@ -1,0 +1,42 @@
+@startuml actividades
+title Diagrama de actividades - ciclo de la tarea Anim
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+
+start
+:fx = RAINBOW;
+:last = xTaskGetTickCount();
+repeat
+  if (¿xQueueReceive(effectQueue, &fx, 0)\ndevolvió un efecto nuevo?) then (sí)
+    :FastLED.clear();
+  else (no)
+  endif
+  switch (fx)
+  case (RAINBOW)
+    :fill_rainbow(leds, 16, hue, 16);
+    :hue += 2;
+  case (COMET)
+    :fadeToBlackBy(leds, 16, 50);
+    :leds[pos] = CHSV(hue, 255, 255);
+    :pos += dir;
+    if (¿pos == 0 o pos == 15?) then (sí)
+      :dir = -dir;
+    else (no)
+    endif
+    :hue += 5;
+  case (BREATHE)
+    :fill_solid(leds, 16,\nCHSV(hue, 255, quadwave8(step)));
+    :step += 3;
+    if (¿step == 0?) then (sí)
+      :hue += 40;
+    else (no)
+    endif
+  endswitch
+  :FastLED.show();
+  note right: envía 16 × 24 bits\na 800 kHz (~0.5 ms)
+  :vTaskDelayUntil(&last, 20 ms);
+  note right: la tarea se bloquea y\nla CPU pasa a Selector o Blink
+repeat while (siempre) is (sí)
+detach
+@enduml

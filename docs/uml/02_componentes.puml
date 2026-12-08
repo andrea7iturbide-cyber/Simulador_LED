@@ -1,0 +1,54 @@
+@startuml componentes
+title Diagrama de componentes - firmware A1T4
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam componentStyle uml2
+skinparam nodesep 80
+skinparam ranksep 60
+
+component "Aplicación A1T4\n(src/main.cpp)" as app
+
+package "Librerías (lib_deps)" {
+  component "STM32duino FreeRTOS 10.3.3" as rtos
+  component "FastLED 3.9.20" as fastled
+}
+
+package "Framework" {
+  component "Núcleo Arduino STM32duino\n(HAL / LL STM32F1)" as core
+}
+
+interface "IRtos" as iRtos
+interface "ILeds" as iLed
+interface "IArduino" as iArd
+
+rtos -up- iRtos
+fastled -up- iLed
+core -up- iArd
+
+app ..> iRtos : <<use>>
+app ..> iLed : <<use>>
+app ..> iArd : <<use>>
+
+rtos ..> core : <<use>>\nSysTick (tick 1 ms)
+fastled ..> core : <<use>>\nGPIO, contador DWT
+
+note right of iRtos
+  xTaskCreate, vTaskStartScheduler
+  xQueueCreate, xQueueOverwrite,
+  xQueueReceive
+  vTaskDelay, vTaskDelayUntil
+end note
+
+note left of iLed
+  addLeds, setBrightness,
+  setMaxPowerInVoltsAndMilliamps,
+  show, clear, fill_rainbow,
+  fill_solid, fadeToBlackBy, CHSV
+end note
+
+note left of iArd
+  Serial, pinMode,
+  digitalWrite, millis
+end note
+@enduml

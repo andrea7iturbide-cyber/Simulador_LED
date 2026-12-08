@@ -1,0 +1,37 @@
+@startuml despliegue
+title Diagrama de despliegue - A1T4 (Blue Pill + FreeRTOS + WS2812B)
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam nodesep 60
+skinparam ranksep 70
+left to right direction
+
+node "PC de desarrollo" <<device>> as pc {
+  node "VS Code + PlatformIO" <<executionEnvironment>> as ide {
+    artifact "main.cpp" as src
+  }
+}
+
+node "Programador ST-Link V2" <<device>> as stlink
+node "Adaptador USB-serie\n(CP2102 / CH340, 3.3 V)" <<device>> as usb
+
+node "Blue Pill STM32F103C8\n(Cortex-M3, 72 MHz, 20 KB SRAM)" <<device>> as bp {
+  node "FreeRTOS 10.3.3\n(STM32duino)" <<executionEnvironment>> as rtos {
+    artifact "firmware.bin" as fw
+  }
+}
+
+node "Anillo WS2812B\n(16 LEDs)" <<device>> as ring
+node "Fuente externa 5 V" <<device>> as psu
+
+pc -- stlink : <<USB>>
+stlink -- bp : <<SWD>>\nSWDIO / SWCLK
+pc -- usb : <<USB>>
+usb -- bp : <<UART 115200>>\nPA9 TX / PA10 RX
+bp -- ring : <<GPIO PA0>>\nDIN, 800 kHz\n(resistencia 330 Ω)
+psu -- ring : <<5 V>>\n(capacitor 1000 µF)
+psu -- bp : <<GND común>>
+
+src ..> fw : <<build>>\npio run
+@enduml
