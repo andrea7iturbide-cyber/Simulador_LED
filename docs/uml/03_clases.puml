@@ -17,18 +17,18 @@ class "main.cpp" as main <<utility>> {
 }
 
 class Anim <<active>> <<FreeRTOS task>> {
-  - fx : uint8_t
-  - hue : uint8_t
-  - step : uint8_t
-  - pos : int8_t
-  - dir : int8_t
+  - fx : uint8_t = RAINBOW
+  - hue : uint8_t = 0
+  - step : uint8_t = 0
+  - pos : int8_t = 0
+  - dir : int8_t = 1
   - last : TickType_t
   --
   + taskAnim(pv : void*) : void
 }
 
 class Selector <<active>> <<FreeRTOS task>> {
-  - fx : uint8_t
+  - fx : uint8_t = RAINBOW
   --
   + taskSelector(pv : void*) : void
 }
@@ -38,12 +38,12 @@ class Blink <<active>> <<FreeRTOS task>> {
   + taskBlink(pv : void*) : void
 }
 
-class EffectQueue <<FreeRTOS queue>> {
-  capacidad = 1
-  elemento : uint8_t
+class Queue <<FreeRTOS>> {
+  - uxLength : UBaseType_t = 1
+  - uxItemSize : UBaseType_t = 1
   --
   + xQueueOverwrite(item : const void*) : BaseType_t
-  + xQueueReceive(item : void*, espera : TickType_t) : BaseType_t
+  + xQueueReceive(buffer : void*, espera : TickType_t) : BaseType_t
 }
 
 enum Effect <<enumeration>> {
@@ -63,19 +63,19 @@ class CFastLED <<FastLED>> {
   + addLeds<WS2812B, PA0, GRB>(leds : CRGB*, n : int) : CLEDController&
   + setBrightness(scale : uint8_t) : void
   + setMaxPowerInVoltsAndMilliamps(volts : uint8_t, mA : uint32_t) : void
-  + clear(writeData : bool) : void
+  + clear(writeData : bool = false) : void
   + show() : void
 }
 
-main *-- "16" CRGB : leds
-main *-- "1" EffectQueue : effectQueue
+main "1" *-- "16" CRGB : leds
+main "1" *-- "1" Queue : effectQueue
 main ..> Anim : <<create>>
 main ..> Selector : <<create>>
 main ..> Blink : <<create>>
 main ..> CFastLED : <<use>>
 
-Selector --> "1" EffectQueue : escribe >
-Anim --> "1" EffectQueue : lee >
+Selector "1" --> "1" Queue : escribe >
+Anim "1" --> "1" Queue : lee >
 Anim ..> CFastLED : <<use>>
 Anim ..> CRGB : <<use>>
 Anim ..> Effect : <<use>>
@@ -84,20 +84,17 @@ Selector ..> Effect : <<use>>
 CFastLED o-- "0..*" CRGB : controla >
 
 note bottom of Anim
-  prioridad = 2
-  stack = 256 palabras
-  periodo = 20 ms (vTaskDelayUntil)
+  {prioridad = 2, stack = 256 palabras,
+   periodo = 20 ms con vTaskDelayUntil}
 end note
 
 note bottom of Selector
-  prioridad = 1
-  stack = 256 palabras
-  periodo = 10 s (vTaskDelay)
+  {prioridad = 1, stack = 256 palabras,
+   periodo = 10 s con vTaskDelay}
 end note
 
 note bottom of Blink
-  prioridad = 1
-  stack = 128 palabras
-  PC13: 250 ms on / 750 ms off
+  {prioridad = 1, stack = 128 palabras}
+  PC13: 250 ms encendido / 750 ms apagado
 end note
 @enduml

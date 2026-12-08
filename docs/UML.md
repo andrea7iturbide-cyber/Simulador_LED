@@ -11,21 +11,21 @@ Para regenerarlos: extensión *PlantUML* de VS Code (`Alt+D` para vista previa) 
 
 | Elemento | Identificado en |
 |---|---|
-| Nodo de ejecución: Blue Pill con FreeRTOS | `platformio.ini` (`board = bluepill_f103c8`) |
+| Nodo de ejecución: Blue Pill | `platformio.ini` (`board = bluepill_f103c8`) |
 | Dispositivo de salida: anillo WS2812B en PA0 | `LED_PIN`, `NUM_LEDS` en `main.cpp` |
 | Tareas concurrentes: `Anim`, `Selector`, `Blink` | `xTaskCreate` en `setup()` |
 | Comunicación entre tareas: cola de 1 elemento | `xQueueCreate(1, sizeof(uint8_t))` |
 | Efectos: arcoíris, cometa, respiración | `enum { RAINBOW, COMET, BREATHE }` |
 | Dependencias: FreeRTOS, FastLED, núcleo STM32duino | `lib_deps` y `#include` |
 
-El sistema es un firmware embebido **sin interacción de usuario**: arranca, crea las tareas y
-corre indefinidamente. No hay entradas (botones, sensores, comandos por serie); la única salida
-de texto es informativa.
+El firmware no recibe entradas: arranca, crea las tareas y corre indefinidamente. Sus salidas
+son la animación del anillo, el LED PC13 de la placa y los mensajes del monitor serie.
 
-## 2. Diagramas seleccionados
+## 2. Diagramas
 
 | # | Diagrama | Qué responde |
 |---|---|---|
+| 0 | Casos de uso | ¿Qué obtiene cada actor del sistema? |
 | 1 | Despliegue | ¿En qué hardware corre y cómo se conecta? |
 | 2 | Componentes | ¿De qué módulos de software depende el firmware? |
 | 3 | Clases | ¿Qué elementos tiene el programa y cómo se relacionan? |
@@ -33,26 +33,38 @@ de texto es informativa.
 | 5 | Estados | ¿Cómo cambia el efecto activo? |
 | 6 | Actividades | ¿Qué hace la tarea `Anim` en cada ciclo? |
 
-**No se incluye diagrama de casos de uso.** Un caso de uso describe un objetivo de un actor
-externo, y este sistema no tiene actores que le pidan nada: no recibe entradas. Forzarlo
-obligaría a inventar casos como "ver animación", sin sentido funcional.
+## 3. Diagrama de casos de uso
 
-## 3. Diagrama de despliegue
+![Diagrama de casos de uso](uml/00_casos_de_uso.svg)
+
+- **Actores:** `Usuario` observa el anillo y el LED de la placa; `Desarrollador` además lee
+  el monitor serie. La **generalización** `Desarrollador ─▷ Usuario` indica que el
+  desarrollador puede hacer todo lo que hace el usuario.
+- **Límite del sistema:** el rectángulo agrupa los casos que resuelve el firmware.
+- **`«include»`:** ver la animación incluye siempre el cambio automático de efecto, que no
+  tiene actor propio porque lo dispara la tarea `Selector` cada 10 s.
+- Los casos son de observación porque el sistema no recibe órdenes; cada uno corresponde a
+  una salida real del firmware (anillo, PC13, `Serial`).
+
+## 4. Diagrama de despliegue
 
 ![Diagrama de despliegue](uml/01_despliegue.svg)
 
 - **Nodos `«device»`:** hardware físico (PC, ST-Link, adaptador USB-serie, Blue Pill, anillo,
   fuente).
-- **Nodos `«executionEnvironment»`:** software que hospeda a otros artefactos. FreeRTOS corre
-  dentro de la Blue Pill y ejecuta `firmware.bin`.
+- **Nodo `«executionEnvironment»`:** PlatformIO dentro de la PC, donde está el artefacto
+  `main.cpp «source»`.
+- **Artefacto `firmware.bin «executable»`** desplegado en la Blue Pill. FreeRTOS no se dibuja
+  como entorno de ejecución porque se enlaza estáticamente dentro de la misma imagen (nota del
+  artefacto).
+- **`«derive»`:** `firmware.bin` se obtiene de `main.cpp` al compilar con `pio run`.
 - **Rutas de comunicación** con estereotipo del protocolo: `«SWD»` para programar, `«UART»`
-  para el monitor serie, `«GPIO PA0»` para los datos del WS2812B.
-- **`«build»`:** dependencia del artefacto `main.cpp` hacia `firmware.bin`, que PlatformIO
-  genera con `pio run`.
-- La resistencia de 330 Ω y el capacitor de 1000 µF van como notas en las rutas porque son
-  componentes pasivos, no nodos.
+  para el monitor serie, `«GPIO»` para los datos del WS2812B, `«5 V»` y `«GND común»` para la
+  alimentación.
+- La resistencia de 330 Ω y el capacitor de 1000 µF van en las etiquetas de las rutas porque
+  son componentes pasivos, no nodos.
 
-## 4. Diagrama de componentes
+## 5. Diagrama de componentes
 
 ![Diagrama de componentes](uml/02_componentes.svg)
 
@@ -63,64 +75,71 @@ obligaría a inventar casos como "ver animación", sin sentido funcional.
 - FreeRTOS depende del núcleo para el **SysTick**, su reloj de 1 ms. FastLED depende de él para
   el **GPIO** y el **contador DWT** con el que mide el tiempo de cada bit.
 
-## 5. Diagrama de clases
+## 6. Diagrama de clases
 
 ![Diagrama de clases](uml/03_clases.svg)
 
 El código es procedural (C++ sin clases propias), así que se modela así:
 
-- **`main.cpp` `«utility»`:** clase de utilidad, la forma UML de representar un módulo con
-  variables globales y funciones libres.
-- **`Anim`, `Selector`, `Blink` `«active»`:** clases activas, es decir, objetos con su propio
-  hilo de control, que es lo que es una tarea de FreeRTOS. Sus atributos son las variables
-  locales de cada función de tarea, que viven mientras la tarea exista. Prioridad, stack y
-  periodo van en notas.
+- **`main.cpp` `«utility»`:** la forma UML de representar un módulo con variables globales y
+  funciones libres.
+- **`Anim`, `Selector`, `Blink` `«active»`:** clases activas, objetos con su propio hilo de
+  control, que es lo que es una tarea de FreeRTOS. Sus atributos son las variables locales de
+  cada función de tarea, con su valor inicial. Prioridad, stack y periodo van en notas como
+  restricciones `{...}`.
+- **`Queue` `«FreeRTOS»`:** la cola del kernel, con `uxLength = 1` y `uxItemSize = 1` (un
+  `uint8_t`).
 - **Relaciones:**
-  - **Composición** `main.cpp ◆— 16 CRGB`: el arreglo `leds` pertenece al módulo y vive lo
-    mismo que él.
-  - **Composición** `main.cpp ◆— 1 EffectQueue`: `setup()` crea la cola y nunca se destruye.
+  - **Composición** `main.cpp ◆— 16 CRGB` (`leds`) y `main.cpp ◆— 1 Queue` (`effectQueue`):
+    se crean al arrancar y viven mientras el programa exista.
   - **Agregación** `CFastLED ◇— 0..* CRGB`: `addLeds()` guarda un puntero a `leds` pero no es
     dueño del arreglo.
-  - **Asociación dirigida** `Selector → EffectQueue` (escribe) y `Anim → EffectQueue` (lee): se
-    comunican a través de la cola, no entre sí. Por eso no hay relación directa
-    `Selector — Anim`.
-  - **Dependencia `«create»`** de `main.cpp` hacia las tareas: `setup()` las crea con
-    `xTaskCreate`.
+  - **Asociación dirigida** `Selector → Queue` (escribe) y `Anim → Queue` (lee): se comunican
+    solo a través de la cola, por eso no hay relación directa `Selector — Anim`.
+  - **Dependencia `«create»`** de `main.cpp` hacia las tareas (`xTaskCreate` en `setup()`).
   - **Dependencia `«use»`:** uso puntual sin guardar referencia (por ejemplo, `Anim` llama a
     `FastLED.show()`).
 
-## 6. Diagrama de secuencia
+## 7. Diagrama de secuencia
 
 ![Diagrama de secuencia](uml/04_secuencia.svg)
 
+- Las líneas de vida siguen la forma `nombre : Tipo` (`anim : Anim`, `effectQueue : Queue`,
+  `Serial : HardwareSerial`, `PC13 : GPIO`).
 - **Inicialización:** `setup()` configura FastLED, crea la cola y las tres tareas (mensajes
   `«create»`) y llama a `vTaskStartScheduler()`, que no regresa.
-- **Ejecución concurrente:** fragmento **`par`** con tres operandos, uno por tarea, porque
-  corren en paralelo bajo el planificador.
-- **`loop`** indica el periodo de cada tarea. **`opt`** marca que `clear()` solo ocurre si llegó
-  un efecto nuevo.
+- **Ejecución concurrente:** fragmento **`par`** con tres operandos, uno por tarea.
+- **`loop`** indica el periodo de cada tarea. **`opt`** marca que `clear()` solo ocurre si
+  `xQueueReceive` devolvió `pdTRUE`.
+- `Selector` imprime en `Serial` y `Blink` escribe en `PC13`: las salidas del sistema aparecen
+  como líneas de vida propias.
 - `xQueueReceive(&fx, 0)` usa espera 0: `Anim` nunca se bloquea en la cola, solo en
   `vTaskDelayUntil`.
 
-## 7. Diagrama de estados
+## 8. Diagrama de estados
 
 ![Diagrama de estados](uml/05_estados.svg)
 
 - Modela el **efecto activo** dentro de `Anim`: tres estados que se recorren en ciclo.
 - **Actividad `do /`:** lo que se calcula cada 20 ms mientras se está en ese estado.
-- **Transiciones** `evento / acción`: el evento es recibir el siguiente efecto por la cola y la
-  acción es `FastLED.clear()`.
+- **Transiciones** con la forma UML `disparador [guarda] / efecto`:
+  `efectoRecibido(fx) [fx == COMET] / FastLED.clear()`. El disparador ocurre cuando
+  `xQueueReceive` devuelve `pdTRUE`.
 - No hay estado final porque el firmware corre indefinidamente.
 
-## 8. Diagrama de actividades
+## 9. Diagrama de actividades
 
 ![Diagrama de actividades](uml/06_actividades.svg)
 
-- Detalla un ciclo de `Anim`: revisar la cola, calcular el cuadro según `fx` (nodo
-  **switch**), enviar a los LEDs y bloquearse 20 ms.
-- El ciclo `repeat ... while (siempre)` es infinito, igual que el `for (;;)` del código.
+- Detalla un ciclo de `Anim`: revisar la cola, calcular el cuadro según `fx`, enviar a los
+  LEDs y bloquearse 20 ms.
+- Todas las salidas de los nodos de decisión llevan **guarda** entre corchetes
+  (`[pdTRUE]`/`[pdFALSE]`, `[RAINBOW]`, `[pos == 0 o pos == 15]`/`[en otro caso]`).
+- El ciclo se repite mientras `[planificador activo]`; el nodo final existe por completitud
+  del diagrama, pero en este firmware nunca se alcanza (nota), igual que el `for (;;)` del
+  código.
 
-## 9. Observaciones técnicas
+## 10. Observaciones técnicas
 
 - **Concurrencia:** `Anim` tiene prioridad 2 para que el refresco del anillo no se retrase si
   coincide en el mismo tick con otra tarea. `Selector` y `Blink` comparten prioridad 1.
@@ -129,16 +148,15 @@ El código es procedural (C++ sin clases propias), así que se modela así:
   secuencia).
 - **Acceso a `Serial`:** solo `Selector` imprime, por eso no hace falta un mutex.
 
-## 10. Supuestos y limitaciones del modelado
+## 11. Supuestos y limitaciones del modelado
 
 - `IRtos`, `ILeds` e `IArduino` son interfaces de modelado; en el código son funciones sueltas
   de cada librería.
 - PlantUML no dibuja la notación de clase activa (barras dobles a los lados); se usa el
   estereotipo `«active»` en su lugar.
-- En `CFastLED` solo se muestran las operaciones que usa este programa, no la API completa de
-  FastLED.
+- En `CFastLED` y `Queue` solo se muestran las operaciones que usa este programa.
 
-## 11. Posibles mejoras
+## 12. Posibles mejoras
 
 - **Diagrama de tiempos:** mostraría cómo el planificador reparte la CPU entre las tres tareas
   en una ventana de pocos milisegundos (por ejemplo, `Anim` corriendo 0.5 ms cada 20 ms).

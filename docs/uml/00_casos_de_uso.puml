@@ -1,0 +1,36 @@
+@startuml casos_de_uso
+title Diagrama de casos de uso - A1T4
+
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+left to right direction
+
+actor "Usuario" as user
+actor "Desarrollador" as dev
+
+rectangle "Sistema A1T4\n(Blue Pill + FreeRTOS + anillo WS2812B)" {
+  usecase "Ver animación\nen el anillo" as UC1
+  usecase "Cambiar de efecto\nautomáticamente" as UC2
+  usecase "Verificar que el\nsistema está activo" as UC3
+  usecase "Consultar el efecto activo\npor el monitor serie" as UC4
+}
+
+dev -|> user
+
+user -- UC1
+user -- UC3
+dev -- UC4
+
+UC1 ..> UC2 : <<include>>
+
+note right of UC2
+  Cada 10 s: arcoíris → cometa
+  → respiración → arcoíris
+end note
+
+note right of UC3
+  El LED PC13 de la placa
+  parpadea 250 ms / 750 ms
+end note
+@enduml

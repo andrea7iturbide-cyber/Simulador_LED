@@ -1,5 +1,5 @@
 @startuml despliegue
-title Diagrama de despliegue - A1T4 (Blue Pill + FreeRTOS + WS2812B)
+title Diagrama de despliegue - A1T4
 
 skinparam shadowing false
 skinparam defaultFontName Arial
@@ -8,8 +8,8 @@ skinparam ranksep 70
 left to right direction
 
 node "PC de desarrollo" <<device>> as pc {
-  node "VS Code + PlatformIO" <<executionEnvironment>> as ide {
-    artifact "main.cpp" as src
+  node "PlatformIO" <<executionEnvironment>> as pio {
+    artifact "main.cpp" <<source>> as src
   }
 }
 
@@ -17,21 +17,25 @@ node "Programador ST-Link V2" <<device>> as stlink
 node "Adaptador USB-serie\n(CP2102 / CH340, 3.3 V)" <<device>> as usb
 
 node "Blue Pill STM32F103C8\n(Cortex-M3, 72 MHz, 20 KB SRAM)" <<device>> as bp {
-  node "FreeRTOS 10.3.3\n(STM32duino)" <<executionEnvironment>> as rtos {
-    artifact "firmware.bin" as fw
-  }
+  artifact "firmware.bin" <<executable>> as fw
 }
 
 node "Anillo WS2812B\n(16 LEDs)" <<device>> as ring
 node "Fuente externa 5 V" <<device>> as psu
 
+fw ..> src : <<derive>>\npio run
+
 pc -- stlink : <<USB>>
 stlink -- bp : <<SWD>>\nSWDIO / SWCLK
 pc -- usb : <<USB>>
-usb -- bp : <<UART 115200>>\nPA9 TX / PA10 RX
-bp -- ring : <<GPIO PA0>>\nDIN, 800 kHz\n(resistencia 330 Ω)
+usb -- bp : <<UART>>\n115200 baud\nPA9 TX / PA10 RX
+bp -- ring : <<GPIO>>\nPA0 → DIN, 800 kHz\n(resistencia 330 Ω)
 psu -- ring : <<5 V>>\n(capacitor 1000 µF)
 psu -- bp : <<GND común>>
 
-src ..> fw : <<build>>\npio run
+note bottom of fw
+  Imagen enlazada estáticamente:
+  aplicación + FreeRTOS 10.3.3
+  + FastLED 3.9.20 + núcleo STM32duino
+end note
 @enduml

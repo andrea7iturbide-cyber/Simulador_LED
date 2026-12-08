@@ -4,17 +4,18 @@ title Diagrama de secuencia - arranque y ejecución concurrente
 skinparam shadowing false
 skinparam defaultFontName Arial
 skinparam sequenceMessageAlign center
-autoactivate off
 
-participant "setup()" as S
-participant "FastLED" as F
-participant "Kernel\nFreeRTOS" as K
-participant "effectQueue" as Q
-participant "Anim\n(prio 2)" as A
-participant "Selector\n(prio 1)" as Sel
-participant "Blink\n(prio 1)" as B
+participant ":main.cpp" as S
+participant "FastLED : CFastLED" as F
+participant ": Kernel FreeRTOS" as K
+participant "effectQueue : Queue" as Q
+participant "anim : Anim" as A
+participant "selector : Selector" as Sel
+participant "blink : Blink" as B
+participant "Serial : HardwareSerial" as SER
+participant "PC13 : GPIO" as LED
 
-== Inicialización ==
+== Inicialización: setup() ==
 activate S
 S -> F : addLeds<WS2812B, PA0, GRB>(leds, 16)
 S -> F : setBrightness(150)
@@ -22,9 +23,11 @@ S -> F : setMaxPowerInVoltsAndMilliamps(5, 500)
 S -> F : clear(true)
 
 S -> K : xQueueCreate(1, sizeof(uint8_t))
+activate K
 create Q
 K -> Q : <<create>>
 K --> S : effectQueue
+deactivate K
 
 S -> K : xTaskCreate(taskAnim, "Anim", 256, NULL, 2)
 create A
@@ -41,34 +44,34 @@ deactivate S
 note right of S : no regresa: desde aquí\nel kernel reparte la CPU
 
 == Ejecución concurrente ==
-par Anim
+par
   loop cada 20 ms
     activate A
     A -> Q : xQueueReceive(&fx, 0)
-    Q --> A : pdTRUE / pdFALSE
-    opt llegó un efecto nuevo
+    Q --> A : pdTRUE | pdFALSE
+    opt pdTRUE: llegó un efecto nuevo
       A -> F : clear()
     end
-    A -> A : dibujar cuadro según fx
+    A -> A : calcular cuadro según fx
     A -> F : show()
     note right of F : interrupciones apagadas\n~0.5 ms (< 1 tick)
     A -> K : vTaskDelayUntil(&last, 20 ms)
     deactivate A
   end
-else Selector
+else
   loop cada 10 s
-    Sel -> K : vTaskDelay(10000 ms)
     activate Sel
+    Sel -> K : vTaskDelay(10000 ms)
     Sel -> Q : xQueueOverwrite(&fx)
-    Sel -> Sel : Serial.printf("efecto: ...")
+    Sel -> SER : printf("[t ms] efecto: ...")
     deactivate Sel
   end
-else Blink
+else
   loop cada 1 s
     activate B
-    B -> B : digitalWrite(PC13, LOW)
+    B -> LED : digitalWrite(PC13, LOW)
     B -> K : vTaskDelay(250 ms)
-    B -> B : digitalWrite(PC13, HIGH)
+    B -> LED : digitalWrite(PC13, HIGH)
     B -> K : vTaskDelay(750 ms)
     deactivate B
   end

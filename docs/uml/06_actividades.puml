@@ -8,35 +8,40 @@ start
 :fx = RAINBOW;
 :last = xTaskGetTickCount();
 repeat
-  if (¿xQueueReceive(effectQueue, &fx, 0)\ndevolvió un efecto nuevo?) then (sí)
+  if (xQueueReceive(effectQueue, &fx, 0)) then ([pdTRUE])
     :FastLED.clear();
-  else (no)
+  else ([pdFALSE])
   endif
   switch (fx)
-  case (RAINBOW)
+  case ([RAINBOW])
     :fill_rainbow(leds, 16, hue, 16);
     :hue += 2;
-  case (COMET)
+  case ([COMET])
     :fadeToBlackBy(leds, 16, 50);
     :leds[pos] = CHSV(hue, 255, 255);
     :pos += dir;
-    if (¿pos == 0 o pos == 15?) then (sí)
+    if () then ([pos == 0 o pos == 15])
       :dir = -dir;
-    else (no)
+    else ([en otro caso])
     endif
     :hue += 5;
-  case (BREATHE)
+  case ([BREATHE])
     :fill_solid(leds, 16,\nCHSV(hue, 255, quadwave8(step)));
     :step += 3;
-    if (¿step == 0?) then (sí)
+    if () then ([step == 0])
       :hue += 40;
-    else (no)
+    else ([en otro caso])
     endif
   endswitch
   :FastLED.show();
   note right: envía 16 × 24 bits\na 800 kHz (~0.5 ms)
   :vTaskDelayUntil(&last, 20 ms);
-  note right: la tarea se bloquea y\nla CPU pasa a Selector o Blink
-repeat while (siempre) is (sí)
-detach
+  note right: la tarea se bloquea y la CPU\npasa a Selector o Blink
+repeat while (planificador activo) is ([sí]) not ([no])
+stop
+note right
+  En este firmware el planificador nunca
+  se detiene: el ciclo es infinito, como
+  el for (;;) del código.
+end note
 @enduml
