@@ -136,7 +136,7 @@ extensión *Wokwi Simulator* para VS Code: compilar y luego `F1` → `Wokwi: Sta
 
 ## Documentación UML
 
-Diagramas de despliegue, componentes, clases, secuencia, estados y actividades en
+Diagramas de casos de uso, despliegue, componentes, clases, secuencia, estados y actividades en
 [docs/UML.md](docs/UML.md). Para dibujarlos a mano en una herramienta UML, la lista de
 elementos y relaciones de cada uno está en [docs/ESQUEMA_UML.md](docs/ESQUEMA_UML.md).
 
