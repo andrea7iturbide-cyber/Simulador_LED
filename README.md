@@ -98,8 +98,7 @@ En la barra inferior de PlatformIO, o desde la terminal de PlatformIO:
 
 | Acción | Botón | Comando |
 |---|---|---|
-| Compilar (tarjeta física) | ✓ (Build) | `pio run` |
-| Compilar (simulación) | ✓ con `env:wokwi` | `pio run -e wokwi` |
+| Compilar | ✓ (Build) | `pio run` |
 | Subir con ST-Link | → (Upload) | `pio run -t upload` |
 | Monitor serie (115200) | enchufe (Serial Monitor) | `pio device monitor` |
 
@@ -113,27 +112,27 @@ A1T4 iniciando. Efecto: arcoiris
 
 ## Simulación en Wokwi
 
-> **Nota:** la práctica usa FastLED y así está el firmware para la tarjeta física (entorno
-> `bluepill_f103c8`). En Wokwi el anillo no enciende con FastLED: su driver para STM32F1 mide
-> el tiempo de cada bit escribiendo y leyendo el contador de ciclos DWT del Cortex-M3, y Wokwi
-> solo implementa DWT de forma parcial. Es una limitación del simulador, no del programa.
+El circuito está en `diagram.json` y `wokwi.toml` apunta al firmware compilado. Con la
+extensión *Wokwi Simulator* para VS Code: compilar y luego `F1` → `Wokwi: Start Simulator`.
+
+> **Limitación del simulador:** en la Blue Pill de Wokwi (Wokwi Simulation API
+> 1.0.0-20261126) FreeRTOS no logra arrancar la primera tarea, así que el anillo se queda
+> apagado. Solo aparece el mensaje inicial de `setup()`.
 >
-> Por eso existe un segundo entorno, `wokwi`, solo para la simulación. Usa el mismo código de
-> tareas, cola y efectos (FastLED sigue calculando los colores) y cambia únicamente la
-> transmisión: copia los colores con `strip.setPixelColor()` y los envía con `strip.show()` de
-> Adafruit NeoPixel, que temporiza con el SysTick en lugar del DWT.
+> Se diagnosticó con mensajes escritos directo al USART1 justo después de
+> `vTaskStartScheduler()`:
 >
-> Efecto secundario: NeoPixel reprograma el SysTick durante `show()`, y el SysTick es también el
-> reloj de FreeRTOS, así que en la simulación los tiempos del RTOS pueden desviarse un poco. No
-> afecta a la tarjeta física, que usa FastLED.
-
-Pasos, con la extensión *Wokwi Simulator* para VS Code:
-
-1. Compilar el entorno de simulación: `pio run -e wokwi` (o elegir `env:wokwi` en la barra
-   inferior de PlatformIO y pulsar Build).
-2. `F1` → `Wokwi: Start Simulator`.
-
-`wokwi.toml` apunta a `.pio/build/wokwi/firmware.bin` y el circuito está en `diagram.json`.
+> - La tabla de vectores del firmware es correcta: SVC, PendSV y SysTick apuntan a los
+>   manejadores de FreeRTOS y la pila inicial es `0x20005000`.
+> - El arranque de la primera tarea es el código estándar del port ARM_CM3 de FreeRTOS:
+>   `SVC_Handler` carga la pila de la tarea en PSP y hace el retorno de excepción.
+> - En Wokwi, después de ese salto el procesador queda en modo hilo usando MSP (`CONTROL = 0`),
+>   con `PSP = 0xfffffffc`, y ejecuta desde la dirección `0xa5a5a5a5`. Ese valor es el patrón
+>   con el que FreeRTOS llena la pila de una tarea nueva, así que el simulador tomó la
+>   dirección de retorno de un lugar equivocado.
+>
+> Pasa igual con FastLED y con Adafruit NeoPixel, así que no depende de la librería de LEDs.
+> El mismo firmware corre en una Blue Pill física.
 
 ## Estructura del proyecto
 
@@ -144,7 +143,7 @@ Proyecto_RTOS_LED/
 ├── include/            Cabeceras propias (vacío)
 ├── lib/                Librerías propias (vacío)
 ├── test/               Pruebas (vacío)
-├── platformio.ini      Entornos bluepill_f103c8 (FastLED) y wokwi (NeoPixel)
+├── platformio.ini      Tarjeta, framework, librerías y opciones de subida
 ├── diagram.json        Circuito para Wokwi
 ├── wokwi.toml          Configuración de Wokwi
 ├── .gitignore

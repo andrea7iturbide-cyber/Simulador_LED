@@ -13,18 +13,12 @@
  * con xQueueOverwrite y la tarea Anim lee sin bloquearse. Se eligio cola y no una
  * variable global porque FreeRTOS garantiza que la lectura/escritura es atomica y no
  * hace falta proteger nada a mano.
- *
- * Con el entorno "wokwi" (SIM_NEOPIXEL) FastLED solo calcula los colores y Adafruit
- * NeoPixel los transmite; ver README, seccion "Simulacion en Wokwi".
  */
 
 #include <Arduino.h>
 // STM32FreeRTOS va antes que cualquier libreria que use el planificador.
 #include <STM32FreeRTOS.h>
 #include <FastLED.h>
-#ifdef SIM_NEOPIXEL
-#include <Adafruit_NeoPixel.h>
-#endif
 
 #define LED_PIN     PA0
 #define NUM_LEDS    16
@@ -38,23 +32,6 @@ const char *const effectNames[] = {"arcoiris", "cometa", "respiracion"};
 CRGB leds[NUM_LEDS];
 QueueHandle_t effectQueue;
 
-#ifdef SIM_NEOPIXEL
-Adafruit_NeoPixel strip(NUM_LEDS, LED_PIN, NEO_GRB + NEO_KHZ800);
-#endif
-
-// FastLED apaga las interrupciones mientras transmite (~0.5 ms para 16 LEDs) porque el
-// WS2812B exige tiempos de 0.4/0.8 us. Es menos que un tick de FreeRTOS (1 ms), asi
-// que la interrupcion del SysTick solo se atiende tarde, no se pierde.
-void showLeds() {
-#ifdef SIM_NEOPIXEL
-  for (int i = 0; i < NUM_LEDS; i++)
-    strip.setPixelColor(i, leds[i].r, leds[i].g, leds[i].b);
-  strip.show();
-#else
-  FastLED.show();
-#endif
-}
-
 void taskAnim(void *) {
   uint8_t fx = RAINBOW;
   uint8_t hue = 0;
@@ -66,7 +43,7 @@ void taskAnim(void *) {
   for (;;) {
     // Timeout 0: si no llego un efecto nuevo, se sigue con el actual sin esperar.
     if (xQueueReceive(effectQueue, &fx, 0) == pdTRUE)
-      fill_solid(leds, NUM_LEDS, CRGB::Black);
+      FastLED.clear();
 
     switch (fx) {
       case RAINBOW:
@@ -92,7 +69,10 @@ void taskAnim(void *) {
         break;
     }
 
-    showLeds();
+    // FastLED apaga las interrupciones mientras transmite (~0.5 ms para 16 LEDs) porque el
+    // WS2812B exige tiempos de 0.4/0.8 us. Es menos que un tick de FreeRTOS (1 ms), asi
+    // que la interrupcion del SysTick solo se atiende tarde, no se pierde.
+    FastLED.show();
 
     // vTaskDelayUntil mantiene el periodo exacto de 20 ms aunque show() tarde.
     vTaskDelayUntil(&last, pdMS_TO_TICKS(20));
@@ -126,18 +106,12 @@ void setup() {
   Serial.begin(115200);
   pinMode(LED_BUILTIN, OUTPUT);
 
-#ifdef SIM_NEOPIXEL
-  strip.begin();
-  strip.setBrightness(BRIGHTNESS);
-  strip.show();
-#else
   FastLED.addLeds<WS2812B, LED_PIN, GRB>(leds, NUM_LEDS);
   FastLED.setBrightness(BRIGHTNESS);
   // Ademas del brillo fijo, FastLED baja el brillo en cada show() si el color pedido
   // superaria MAX_MA a 5 V (cada LED a blanco pleno consume ~60 mA).
   FastLED.setMaxPowerInVoltsAndMilliamps(5, MAX_MA);
   FastLED.clear(true);
-#endif
 
   effectQueue = xQueueCreate(1, sizeof(uint8_t));
 

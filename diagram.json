@@ -7,8 +7,8 @@
     {
       "type": "wokwi-led-ring",
       "id": "ring1",
-      "top": -230,
-      "left": -40,
+      "top": 20,
+      "left": 220,
       "attrs": { "pixels": "16" }
     }
   ],
@@ -21,29 +21,3 @@
   ],
   "dependencies": {}
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
